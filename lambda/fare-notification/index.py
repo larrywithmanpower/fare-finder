@@ -117,7 +117,8 @@ def _dates_line(locale, fare):
 
 
 def _flight_line(locale, fare):
-    flight = (fare.get("airline") or "") + (fare.get("flight_number") or "")
+    # Travelpayouts 的 flight_number 可能回數字，統一轉字串再串接
+    flight = str(fare.get("airline") or "") + str(fare.get("flight_number") or "")
     return l10n.tr(locale, "fare.flight", flight=flight) if flight else ""
 
 
