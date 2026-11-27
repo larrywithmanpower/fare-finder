@@ -373,12 +373,14 @@ function DashboardPage() {
             )}
 
             {subscriptions.length > 0 && (
-              <div className="mt-6 grid gap-5 sm:grid-cols-2">
-                {subscriptions.map((sub) => (
+              <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {subscriptions.map((sub, index) => (
                   <RouteCard
                     key={sub.route}
+                    index={index}
                     subscription={sub}
                     email={user.email!}
+                    priceLoading={pricesQuery.isLoading}
                     {...(pricesQuery.data?.[sub.route]?.price !== undefined
                       ? { currentPrice: pricesQuery.data[sub.route]!.price }
                       : {})}
@@ -666,7 +668,7 @@ function AddRouteDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-background/70 p-4 backdrop-blur-sm sm:items-center sm:p-6"
+      className="fade-in fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-background/70 p-4 backdrop-blur-sm sm:items-center sm:p-6"
       onMouseDown={(event) => {
         // 只有點在背景（不是彈窗裡面）才關
         if (event.target === event.currentTarget) onClose();
@@ -677,7 +679,7 @@ function AddRouteDialog({
     >
       <form
         onSubmit={handleSubmit}
-        className="surface-sheen my-auto w-full max-w-2xl rounded-2xl border border-border bg-card p-5 shadow-2xl sm:p-6"
+        className="pop-in surface-sheen my-auto w-full max-w-2xl rounded-2xl border border-border bg-card p-5 shadow-2xl sm:p-6"
       >
         <div className="mb-5 flex items-start justify-between gap-3">
           <div>
@@ -799,14 +801,20 @@ function AddRouteDialog({
 }
 
 function RouteCard({
+  index,
   subscription,
   email,
   currentPrice,
+  priceLoading,
 }: {
+  /** 第幾張卡，用來讓卡片依序浮出 */
+  index: number;
   subscription: Subscription;
   email: string;
   /** 下個月的最低票價，查不到就不顯示 */
   currentPrice?: number;
+  /** 票價還在查，用來分辨「查詢中」跟「查不到」 */
+  priceLoading: boolean;
 }) {
   const { t, locale } = useT();
   const queryClient = useQueryClient();
@@ -826,6 +834,19 @@ function RouteCard({
   }
 
   const dirty = price !== String(subscription.target_price);
+
+  // 距離目標價：用輸入框裡的數字算，邊改邊看得到還差多少
+  const typedTarget = Number(price);
+  const target =
+    Number.isFinite(typedTarget) && typedTarget > 0 ? typedTarget : subscription.target_price;
+  const below = currentPrice !== undefined && currentPrice <= target;
+  // 會寄信的（付費中、取消但還在本期內）才發金光；沒付費的只提醒去訂閱，免得以為信已經寄出
+  const alerting = below && state.served;
+  const progress =
+    currentPrice !== undefined ? Math.min(100, Math.round((target / currentPrice) * 100)) : 0;
+  const ended =
+    subscription.subscription_status === "expired" ||
+    subscription.subscription_status === "cancelled";
 
   const save = useMutation({
     mutationFn: ({ targetPrice }: { targetPrice: number }) =>
@@ -874,8 +895,16 @@ function RouteCard({
   return (
     <form
       onSubmit={handleSubmit}
-      className="surface-sheen rounded-xl border border-border bg-card/40 p-5"
+      className={`fade-up surface-sheen relative flex flex-col rounded-2xl border border-border bg-card/40 p-5 ${ended ? "[filter:saturate(.6)_brightness(.92)]" : ""}`}
+      style={{ animationDelay: `${0.12 + index * 0.07}s` }}
     >
+      {/* 呼吸光另外疊一層：跟卡片的浮出動畫放同一個元素會互相蓋掉 */}
+      {alerting && (
+        <span
+          className="glow-pulse pointer-events-none absolute inset-0 rounded-2xl"
+          aria-hidden
+        />
+      )}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-display text-xl">
@@ -903,9 +932,45 @@ function RouteCard({
         )}
       </div>
 
-      <div className="horizon-line mt-5 h-px opacity-50" aria-hidden />
+      {/* 目前最低價放大，一眼看出降到了沒 */}
+      <p className="mt-4 text-[11px] tracking-[0.16em] text-muted-foreground">
+        {t("card.nowLabel")}
+      </p>
+      <p
+        className={`mt-1 text-[34px] leading-tight font-bold tracking-tight ${alerting ? "text-primary" : "text-foreground/80"}`}
+      >
+        {currentPrice !== undefined
+          ? formatTWD(currentPrice)
+          : priceLoading
+            ? t("card.checking")
+            : t("card.noPrice")}
+      </p>
+      <div className="mt-3 h-2 overflow-hidden rounded-full bg-secondary" aria-hidden>
+        <div
+          className={`bar-fill h-full rounded-full transition-[width] duration-500 ${alerting ? "bg-primary" : "bg-horizon"}`}
+          style={{ width: `${progress}%` }}
+        />
+      </div>
+      <div className="mt-2 flex justify-between gap-3 text-xs">
+        <span
+          className={
+            alerting ? "text-primary" : below ? "text-horizon" : "text-muted-foreground"
+          }
+        >
+          {currentPrice === undefined
+            ? t(priceLoading ? "card.priceLoading" : "card.noQuote")
+            : below
+              ? t(alerting ? "card.belowBy" : "card.belowUnpaid", {
+                  price: formatTWD(target - currentPrice),
+                })
+              : t("card.gapBy", { price: formatTWD(currentPrice - target) })}
+        </span>
+        <span className="text-muted-foreground">
+          {t("card.targetShort", { price: formatTWD(target) })}
+        </span>
+      </div>
 
-      <label className="mt-5 block text-xs text-muted-foreground">
+      <label className="mt-4 block text-xs text-muted-foreground">
         {t("card.targetPrice")}
         <div className="mt-2 flex items-center gap-2 rounded-lg border border-border bg-background/60 px-3 py-2 focus-within:border-primary/40">
           <span className="text-sm text-muted-foreground">NT$</span>
@@ -920,12 +985,6 @@ function RouteCard({
           />
         </div>
       </label>
-
-      <p className="mt-2 text-xs text-muted-foreground">
-        {currentPrice
-          ? t("card.currentPrice", { price: formatTWD(currentPrice) })
-          : t("card.priceLoading")}
-      </p>
       {state.note && (
         <p className="mt-1.5 text-xs text-muted-foreground">{state.note}</p>
       )}
@@ -933,7 +992,7 @@ function RouteCard({
         <p className="mt-1.5 text-xs text-horizon">{state.warning}</p>
       )}
 
-      <div className="mt-5 flex flex-wrap items-center gap-3">
+      <div className="mt-auto flex flex-wrap items-center gap-3 pt-5">
         {/* 已付費的人只有改了數字才需要按儲存；沒付費的人一律走付款流程 */}
         {state.served ? (
           dirty && (
@@ -970,7 +1029,7 @@ function RouteCard({
 
         {/* 扣款前的最後確認 —— 按下「前往付款」才會離開這個網站 */}
         {confirmingPay && (
-          <span className="flex w-full flex-wrap items-center gap-2 text-sm">
+          <span className="fade-in flex w-full flex-wrap items-center gap-2 text-sm">
             <span className="w-full text-muted-foreground">
               {t("card.payConfirm", { price: MONTHLY_PRICE })}
             </span>
@@ -1004,7 +1063,7 @@ function RouteCard({
         {/* active 要退訂（跟綠界取消扣款）；沒付過款的列則是單純從清單移除 */}
         {!confirmingPay &&
           (confirmingCancel ? (
-            <span className="flex w-full flex-wrap items-center gap-2 text-sm">
+            <span className="fade-in flex w-full flex-wrap items-center gap-2 text-sm">
               <span className="w-full text-muted-foreground">
                 {isActive ? t("card.confirmCancel") : t("card.confirmRemove")}
               </span>

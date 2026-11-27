@@ -356,3 +356,96 @@
     }
   }
 }
+
+/*
+  登入頁斜切面板的天空：深色是夜空＋暖金地平線光，淺色改成清晨天空
+  星點另外疊 starfield，淺色主題時 starfield 本來就會關掉
+*/
+@utility auth-sky {
+  background:
+    radial-gradient(36rem 14rem at 50% 115%, oklch(0.8 0.135 82 / 32%), transparent 70%),
+    linear-gradient(180deg, oklch(0.17 0.05 262) 0%, oklch(0.23 0.06 262) 62%, oklch(0.26 0.03 262) 100%);
+}
+
+:root[data-theme="light"] .auth-sky {
+  background:
+    radial-gradient(36rem 14rem at 50% 115%, oklch(0.8 0.135 82 / 38%), transparent 70%),
+    linear-gradient(180deg, oklch(0.94 0.02 255) 0%, oklch(0.96 0.02 85) 64%, oklch(0.91 0.06 85) 100%);
+}
+
+/* 淺色天空本身偏金，地平線要換深一點的金才看得到 */
+:root[data-theme="light"] .auth-sky .horizon-line {
+  background-image: linear-gradient(
+    90deg,
+    transparent,
+    oklch(0.62 0.13 72 / 75%) 35%,
+    oklch(0.55 0.13 72 / 90%) 50%,
+    oklch(0.62 0.13 72 / 75%) 65%,
+    transparent
+  );
+}
+
+/* 已經低於目標價的航線卡：暖金光圈慢慢呼吸 */
+@utility glow-pulse {
+  animation: glow-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes glow-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 oklch(0.8 0.135 82 / 0%);
+  }
+  50% {
+    box-shadow: 0 0 0 4px oklch(0.8 0.135 82 / 20%);
+  }
+}
+
+/* 彈窗：由下往上彈出 */
+@utility pop-in {
+  animation: pop-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 確認區塊、彈窗背景：單純淡入 */
+@utility fade-in {
+  animation: fade-in 0.25s ease both;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 距離目標價的進度條：進場時從 0 長到目前位置 */
+@utility bar-fill {
+  animation: bar-fill 1.1s 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes bar-fill {
+  from {
+    width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glow-pulse,
+  .pop-in,
+  .fade-in,
+  .bar-fill {
+    animation: none;
+  }
+}
